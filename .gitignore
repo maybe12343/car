@@ -1,0 +1,10 @@
+﻿records/
+yolo/tmp_download/
+yolo/__pycache__/
+__pycache__/
+*.pt
+*.pyc
+*.pyo
+*.whl
+*.tar.gz
+
