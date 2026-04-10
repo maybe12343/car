@@ -236,9 +236,7 @@
         <span id="streamStatusText" class="note">等待加载...</span>
       </div>
       <div class="status" style="margin-top:6px; gap:10px; align-items:center;">
-        <button class="accent" id="recordDepth">录制深度</button>
-        <button class="accent" id="recordRgb">录制 RGB</button>
-        <button class="accent" id="recordYolo">录制 YOLO</button>
+        <button class="accent" id="recordAll">录制全部 (RGB + 深度 + YOLO)</button>
         <span id="recordStatus" class="note">录制未开始</span>
         <button id="reloadStreams" style="margin-left:auto;">刷新视频</button>
       </div>
@@ -301,6 +299,7 @@
     const cmdStatus = document.getElementById('cmdStatus');
     const cmdDot = document.getElementById('cmdDot');
     const recordStatus = document.getElementById('recordStatus');
+    const recordAllBtn = document.getElementById('recordAll');
     const radarStatus = document.getElementById('radarStatus');
     const radarContainer = document.getElementById('radarCanvas');
     const viewSelect = document.getElementById('viewSelect');
@@ -310,19 +309,14 @@
     let radarListening = false;
     let radarRendererStarted = false;
     let yoloLoaded = false;
-    const recordState = { rgb: false, depth: false, yolo: false };
+    let recordingAll = false;
 
-    const recordLabels = {
-      rgb: { start: '录制 RGB', stop: '停止 RGB' },
-      depth: { start: '录制深度', stop: '停止深度' },
-      yolo: { start: '录制 YOLO', stop: '停止 YOLO' },
-    };
-
-    function setRecordingState(stream, on) {
-      recordState[stream] = !!on;
-      const btn = document.getElementById(`record${stream[0].toUpperCase()}${stream.slice(1)}`);
-      if (btn && recordLabels[stream]) {
-        btn.textContent = on ? recordLabels[stream].stop : recordLabels[stream].start;
+    function setRecordAllState(on) {
+      recordingAll = !!on;
+      if (recordAllBtn) {
+        recordAllBtn.textContent = on
+          ? '停止录制 (RGB + 深度 + YOLO)'
+          : '录制全部 (RGB + 深度 + YOLO)';
       }
     }
 
@@ -664,47 +658,37 @@
       }
     }
 
-    async function toggleRecord(stream) {
-      const startRoutes = {
-        depth: CONFIG.recordDepthRoute,
-        rgb: CONFIG.recordRgbRoute,
-        yolo: CONFIG.recordYoloRoute,
-      };
-      const stopRoutes = {
-        depth: CONFIG.recordDepthStopRoute,
-        rgb: CONFIG.recordRgbStopRoute,
-        yolo: CONFIG.recordYoloStopRoute,
-      };
-      const isOn = recordState[stream];
-      const route = isOn ? stopRoutes[stream] : startRoutes[stream];
+    async function toggleRecordAll() {
+      const wasOn = recordingAll;
+      const route = wasOn ? CONFIG.recordAllStopRoute : CONFIG.recordAllRoute;
       if (!route) {
-        recordStatus.textContent = `未配置 ${stream} 录制路由`;
+        recordStatus.textContent = '未配置总录制路由';
         return;
       }
 
-      recordStatus.textContent = `${isOn ? '正在停止' : '正在请求'} ${stream} 录制...`;
+      recordStatus.textContent = wasOn ? '正在停止录制...' : '正在启动录制...';
       try {
         const base = getRecordBase();
         const url = `${base}${route}`;
-        const payload = {
-          stream,
-          action: isOn ? 'stop' : 'start',
-          save: !isOn,
-          path: CONFIG.recordSavePath,
-        };
         const res = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
           mode: 'cors',
           cache: 'no-store',
         });
         const txt = await res.text().catch(() => '');
-        if (!res.ok) throw new Error(txt || res.statusText);
-        setRecordingState(stream, !isOn);
-        recordStatus.textContent = `${stream} ${isOn ? '录制已停止' : '录制开始成功'}：${txt || 'OK'}`;
+        let json = {};
+        try { json = JSON.parse(txt); } catch (_) {}
+        if (!res.ok) {
+          const errMsg = (json && json.error) ? json.error : (txt || res.statusText);
+          throw new Error(errMsg);
+        }
+        const detail = Array.isArray(json?.results)
+          ? json.results.map(r => `${r.stream}:${r.ok ? 'OK' : '失败'}`).join(', ')
+          : '';
+        setRecordAllState(!wasOn);
+        recordStatus.textContent = `${wasOn ? '录制已停止' : '录制开始成功'}${detail ? ' [' + detail + ']' : ''}`;
       } catch (err) {
-        recordStatus.textContent = `${stream} 录制失败：${err.message}`;
+        recordStatus.textContent = `录制失败：${err.message}`;
       }
     }
 
@@ -760,9 +744,7 @@
       send('/cmd', payload);
     }
 
-    document.getElementById('recordDepth').onclick = () => toggleRecord('depth');
-    document.getElementById('recordRgb').onclick = () => toggleRecord('rgb');
-    document.getElementById('recordYolo').onclick = () => toggleRecord('yolo');
+    if (recordAllBtn) recordAllBtn.onclick = () => toggleRecordAll();
     document.getElementById('reloadStreams').onclick = () => setStreamSources(true);
 
     document.getElementById('btnForward').onclick = () => send('/cmd', payloads.forward());
@@ -783,9 +765,7 @@
       else if (key === ' ') document.getElementById('btnStop').click();
     });
 
-    setRecordingState('rgb', false);
-    setRecordingState('depth', false);
-    setRecordingState('yolo', false);
+    setRecordAllState(false);
 
     setStreamSources(true);
     switchView(viewSelect.value);
