@@ -2,65 +2,40 @@
 # -*- coding: utf-8 -*-
 
 import json
-import time
 import threading
-from collections import deque
+import time
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional
+from urllib import error as urlerror
+from urllib import request as urlrequest
 
 import cv2
 from flask import Flask, jsonify, request
-import paho.mqtt.client as mqtt
 
 app = Flask(__name__, static_folder="./html", static_url_path="/")
 
+DRIVE_SCHEME = "http"
+DRIVE_HOST = "192.168.50.142"
+DRIVE_PORT = 7792
+DRIVE_CMD_PATH = "/cmd"
+DRIVE_HEALTH_PATH = "/health"
+DRIVE_TIMEOUT = 2.0
 
-@app.after_request
-def add_cors_headers(resp):
-    resp.headers["Access-Control-Allow-Origin"] = "*"
-    resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
-    resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-    return resp
-
-
-# =========================
-# 配置区
-# =========================
-MQTT_BROKER = "192.168.50.2"      # MQTT服务器地址
-MQTT_PORT = 1883                   # MQTT端口
-MQTT_USERNAME = None               # 例如 "admin"
-MQTT_PASSWORD = None               # 例如 "123456"
-MQTT_KEEPALIVE = 60
-MQTT_CMD_TOPIC = "cmd"            # 控制指令发布主题
-
-
-# 订阅全部主题，前端再按 topic 读取最新值
-MQTT_TOPICS = [
-    ("#", 0),
-]
-
-MAX_HISTORY = 200
-
-
-# =========================
-# 录制配置
-# =========================
 RECORD_ROOT = (Path(__file__).parent / "records").resolve()
 STREAM_SOURCES = {
-    "rgb": "http://192.168.50.2:8080/stream?topic=/camera/rgb/image_raw",
-    "depth": "http://192.168.50.2:8080/stream?topic=/camera/depth/image_web",
+    "rgb": "http://192.168.50.142:8080/stream?topic=/camera/rgb/image_raw",
+    "depth": "http://192.168.50.142:8080/stream?topic=/camera/depth/image_colored",
     "yolo": "http://127.0.0.1:8081/yolo",
 }
 DEFAULT_FPS = 15
 FOURCC = cv2.VideoWriter_fourcc(*"mp4v")
+
 recordings: Dict[str, "StreamRecorder"] = {}
 record_lock = threading.Lock()
 
 
 class StreamRecorder:
-    """Background recorder for a single HTTP video stream."""
-
     def __init__(self, name: str, source: str, out_dir: Path, fps: int = DEFAULT_FPS):
         self.name = name
         self.source = source
@@ -76,6 +51,7 @@ class StreamRecorder:
             return
 
         self.stop_event.clear()
+        self.last_error = None
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
@@ -88,10 +64,19 @@ class StreamRecorder:
     def is_running(self) -> bool:
         return self.thread is not None and self.thread.is_alive() and not self.stop_event.is_set()
 
+    def snapshot(self) -> Dict[str, Any]:
+        return {
+            "running": self.is_running,
+            "path": str(self.output_path) if self.output_path else None,
+            "error": self.last_error,
+        }
+
     def _run(self):
+        cap = None
+        writer = None
         try:
             self.out_dir.mkdir(parents=True, exist_ok=True)
-            ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]  # 精确到毫秒，避免重名
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
             self.output_path = self.out_dir / f"{self.name}_{ts}.mp4"
 
             cap = cv2.VideoCapture(self.source, cv2.CAP_FFMPEG)
@@ -105,14 +90,12 @@ class StreamRecorder:
             ok, frame = cap.read()
             if not ok or frame is None:
                 self.last_error = "unable to read first frame"
-                cap.release()
                 return
 
             height, width = frame.shape[:2]
             writer = cv2.VideoWriter(str(self.output_path), FOURCC, self.fps, (width, height))
             if not writer.isOpened():
                 self.last_error = "open writer failed"
-                cap.release()
                 return
 
             writer.write(frame)
@@ -120,111 +103,82 @@ class StreamRecorder:
             while not self.stop_event.is_set():
                 ok, frame = cap.read()
                 if not ok or frame is None:
-                    # brief wait then retry
                     time.sleep(0.05)
                     continue
                 writer.write(frame)
-
-            writer.release()
-            cap.release()
         except Exception as exc:  # pragma: no cover
             self.last_error = str(exc)
+        finally:
+            if writer is not None:
+                writer.release()
+            if cap is not None:
+                cap.release()
 
 
-# =========================
-# 全局数据区
-# =========================
-latest_messages: Dict[str, Dict[str, Any]] = {}
-message_history = deque(maxlen=MAX_HISTORY)
-
-mqtt_status = {
-    "connected": False,
-    "broker": MQTT_BROKER,
-    "port": MQTT_PORT,
-    "last_connect_time": None,
-    "last_message_time": None,
-}
-
-# 全局 MQTT 客户端实例（__main__ 中赋值），供 /cmd 路由复用
-mqtt_client: Optional[mqtt.Client] = None
-
-data_lock = threading.Lock()
+@app.after_request
+def add_cors_headers(resp):
+    resp.headers["Access-Control-Allow-Origin"] = "*"
+    resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    return resp
 
 
-def try_parse_payload(payload_bytes: bytes):
-    """尽量把 payload 转成可读文本，并尝试解析 JSON。"""
+def build_driver_url(path: str) -> str:
+    return f"{DRIVE_SCHEME}://{DRIVE_HOST}:{DRIVE_PORT}{path}"
+
+
+def call_driver(path: str, method: str = "GET", payload: Any = None) -> Any:
+    body = None
+    headers = {}
+    if payload is not None:
+        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
+    req = urlrequest.Request(
+        build_driver_url(path),
+        data=body,
+        headers=headers,
+        method=method,
+    )
+
     try:
-        text = payload_bytes.decode("utf-8", errors="replace")
-    except Exception:
-        return {
-            "raw_text": str(payload_bytes),
-            "json": None,
-        }
+        with urlrequest.urlopen(req, timeout=DRIVE_TIMEOUT) as resp:
+            raw = resp.read().decode("utf-8", errors="replace").strip()
+            content_type = resp.headers.get("Content-Type", "")
+    except urlerror.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"driver http {exc.code}: {detail or exc.reason}") from exc
+    except urlerror.URLError as exc:
+        reason = getattr(exc, "reason", exc)
+        raise RuntimeError(f"driver request failed: {reason}") from exc
+
+    if not raw:
+        return {}
+
+    if "application/json" in content_type.lower():
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            return {"raw": raw}
 
     try:
-        parsed_json = json.loads(text)
-    except Exception:
-        parsed_json = None
-
-    return {
-        "raw_text": text,
-        "json": parsed_json,
-    }
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return {"raw": raw}
 
 
-# =========================
-# MQTT 回调
-# =========================
-def on_connect(client, userdata, flags, rc):
-    if rc == 0:
-        print("[MQTT] Connected successfully.")
-        with data_lock:
-            mqtt_status["connected"] = True
-            mqtt_status["last_connect_time"] = time.time()
-
-        for topic, qos in MQTT_TOPICS:
-            client.subscribe(topic, qos=qos)
-            print(f"[MQTT] Subscribed to: {topic} (qos={qos})")
-    else:
-        print(f"[MQTT] Connect failed, rc={rc}")
-        with data_lock:
-            mqtt_status["connected"] = False
+def recordings_snapshot() -> Dict[str, Any]:
+    with record_lock:
+        return {name: rec.snapshot() for name, rec in recordings.items()}
 
 
-def on_disconnect(client, userdata, rc):
-    print(f"[MQTT] Disconnected, rc={rc}")
-    with data_lock:
-        mqtt_status["connected"] = False
-
-
-def on_message(client, userdata, msg):
-    parsed = try_parse_payload(msg.payload)
-
-    record = {
-        "topic": msg.topic,
-        "qos": msg.qos,
-        "retain": msg.retain,
-        "timestamp": time.time(),
-        "payload_text": parsed["raw_text"],
-        "payload_json": parsed["json"],
-    }
-
-    with data_lock:
-        latest_messages[msg.topic] = record
-        message_history.append(record)
-        mqtt_status["last_message_time"] = record["timestamp"]
-
-
-# =========================
-# Recording helpers
-# =========================
 def start_recording(stream: str):
     if stream not in STREAM_SOURCES:
         return False, f"unknown stream: {stream}", None
+
     with record_lock:
         existing = recordings.get(stream)
         if existing and existing.is_running:
-            # Stop current recording and start a fresh file to avoid collision
             existing.stop()
             recordings.pop(stream, None)
 
@@ -237,7 +191,6 @@ def start_recording(stream: str):
         recordings[stream] = rec
         rec.start()
 
-    # give the thread a moment to fail fast
     for _ in range(10):
         if rec.last_error:
             break
@@ -261,12 +214,11 @@ def stop_recording(stream: str):
 
 
 def record_all(action: str):
-    """Start/stop recording for all configured streams."""
     action = action.lower()
-    results = []
     if action not in ("start", "stop"):
         return False, "unknown action", []
 
+    results = []
     for stream in STREAM_SOURCES.keys():
         if action == "start":
             ok, msg, path = start_recording(stream)
@@ -280,160 +232,76 @@ def record_all(action: str):
             "action": action,
         })
 
-    overall_ok = all(r["ok"] for r in results)
-    return overall_ok, "started" if action == "start" else "stopped", results
+    overall_ok = all(item["ok"] for item in results)
+    return overall_ok, action, results
 
 
-# =========================
-# 启动 MQTT 客户端
-# =========================
-def start_mqtt():
-    client = mqtt.Client()
-
-    if MQTT_USERNAME is not None and MQTT_PASSWORD is not None:
-        client.username_pw_set(MQTT_USERNAME, MQTT_PASSWORD)
-
-    client.on_connect = on_connect
-    client.on_disconnect = on_disconnect
-    client.on_message = on_message
-    client.reconnect_delay_set(min_delay=1, max_delay=10)
-
-    print(f"[MQTT] Connecting to {MQTT_BROKER}:{MQTT_PORT} ...")
-    client.connect(MQTT_BROKER, MQTT_PORT, MQTT_KEEPALIVE)
-    client.loop_start()
-    return client
-
-
-# =========================
-# Flask HTTP 接口
-# =========================
 @app.route("/")
 def index():
-    # 根路径直接返回页面，而不是 JSON 说明，避免前端和页面不同源。
     return app.send_static_file("index.html")
 
 
-@app.route("/health")
+@app.route("/health", methods=["GET", "OPTIONS"])
 def health():
-    with data_lock:
+    if request.method == "OPTIONS":
+        return ("", 204)
+
+    try:
+        driver = call_driver(DRIVE_HEALTH_PATH, method="GET")
         return jsonify({
             "ok": True,
-            "mqtt_status": mqtt_status,
-            "topic_count": len(latest_messages),
-            "history_size": len(message_history),
+            "endpoint": build_driver_url(DRIVE_HEALTH_PATH),
+            "driver": driver,
+            "recordings": recordings_snapshot(),
+            "streams": STREAM_SOURCES,
         })
+    except Exception as exc:
+        return jsonify({
+            "ok": False,
+            "endpoint": build_driver_url(DRIVE_HEALTH_PATH),
+            "error": str(exc),
+            "recordings": recordings_snapshot(),
+            "streams": STREAM_SOURCES,
+        }), 502
 
 
-@app.route("/mqtt/topics")
-def mqtt_topics():
-    with data_lock:
-        topics = list(latest_messages.keys())
-    return jsonify({
-        "count": len(topics),
-        "topics": topics,
-    })
+@app.route("/cmd", methods=["POST", "OPTIONS"])
+def publish_cmd():
+    if request.method == "OPTIONS":
+        return ("", 204)
 
+    payload = request.get_json(silent=True) or {}
 
-@app.route("/mqtt/latest")
-def mqtt_latest():
-    topic = request.args.get("topic")
-
-    with data_lock:
-        if topic:
-            if topic not in latest_messages:
-                return jsonify({
-                    "ok": False,
-                    "error": f"No message found for topic: {topic}",
-                }), 404
-
-            return jsonify({
-                "ok": True,
-                "data": latest_messages[topic],
-            })
-
+    try:
+        driver = call_driver(DRIVE_CMD_PATH, method="POST", payload=payload)
         return jsonify({
             "ok": True,
-            "count": len(latest_messages),
-            "data": latest_messages,
+            "endpoint": build_driver_url(DRIVE_CMD_PATH),
+            "payload": payload,
+            "driver": driver,
         })
+    except Exception as exc:
+        return jsonify({
+            "ok": False,
+            "endpoint": build_driver_url(DRIVE_CMD_PATH),
+            "payload": payload,
+            "error": str(exc),
+        }), 502
 
 
-@app.route("/mqtt/history")
-def mqtt_history():
-    limit = request.args.get("limit", default=20, type=int)
-    topic = request.args.get("topic")
+@app.route("/record/all/<action>", methods=["POST", "OPTIONS"])
+def record_all_route(action: str):
+    if request.method == "OPTIONS":
+        return ("", 204)
 
-    with data_lock:
-        records = list(message_history)
-
-    if topic:
-        records = [r for r in records if r["topic"] == topic]
-
-    if limit > 0:
-        records = records[-limit:]
-
-    return jsonify({
-        "ok": True,
-        "count": len(records),
-        "data": records,
-    })
-
-
-@app.route("/record/<stream>/<action>", methods=["POST"])
-def record(stream, action):
-    stream = stream.lower()
-    action = action.lower()
-    if stream not in STREAM_SOURCES:
-        return jsonify({"ok": False, "error": f"unknown stream: {stream}"}), 404
-
-    if action == "start":
-        ok, msg, path = start_recording(stream)
-    elif action == "stop":
-        ok, msg, path = stop_recording(stream)
-    else:
-        return jsonify({"ok": False, "error": f"unknown action: {action}"}), 400
-
+    ok, message, results = record_all(action)
     status = 200 if ok else 400
     return jsonify({
         "ok": ok,
-        "message": msg,
-        "path": str(path) if path else None,
-        "stream": stream,
-        "action": action,
-    }), status
-
-
-@app.route("/record/all/<action>", methods=["POST"])
-def record_all_route(action):
-    ok, msg, results = record_all(action)
-    status = 200 if ok else 400
-    return jsonify({
-        "ok": ok,
-        "message": msg,
+        "message": message,
         "results": results,
     }), status
 
 
-@app.route("/cmd", methods=["POST"])
-def publish_cmd():
-    """接收前端控制指令并转发到 MQTT cmd 主题。"""
-    global mqtt_client
-
-    if mqtt_client is None:
-        return jsonify({"ok": False, "error": "MQTT client not started"}), 503
-    if not mqtt_status.get("connected"):
-        return jsonify({"ok": False, "error": "MQTT not connected"}), 503
-
-    payload = request.get_json(silent=True) or {}
-    try:
-        info = mqtt_client.publish(MQTT_CMD_TOPIC, json.dumps(payload), qos=0)
-        if getattr(info, "rc", mqtt.MQTT_ERR_SUCCESS) != mqtt.MQTT_ERR_SUCCESS:
-            raise RuntimeError(f"publish failed rc={info.rc}")
-        return jsonify({"ok": True, "topic": MQTT_CMD_TOPIC, "payload": payload}), 200
-    except Exception as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 500
-
-
 if __name__ == "__main__":
-    mqtt_client = start_mqtt()
     app.run(host="0.0.0.0", port=8090, debug=False, threaded=True)

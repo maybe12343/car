@@ -66,7 +66,7 @@ CLASS_NAME_MAP: Dict[Any, str] = {
 
 
 CONFIG = {
-    "source": "http://192.168.50.2:8080/stream?topic=/camera/rgb/image_raw",
+    "source": "http://192.168.50.142:8080/stream?topic=/camera/rgb/image_raw",
     "model": "yolov8s-seg.pt",
     "host": "0.0.0.0",
     "port": 8081,

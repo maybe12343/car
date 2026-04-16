@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>小车遥控与双路视频</title>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
   <style>
     :root {
       color-scheme: light;
@@ -18,7 +17,9 @@
       --danger: #ff6b6b;
       --success: #7dd56f;
     }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
       font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -28,6 +29,7 @@
       color: var(--text);
       min-height: 100vh;
     }
+
     header {
       padding: 20px 24px 10px;
       display: flex;
@@ -36,11 +38,13 @@
       gap: 12px;
       flex-wrap: wrap;
     }
+
     h1 {
       margin: 0;
       font-size: 20px;
       letter-spacing: 0.6px;
     }
+
     .pill {
       background: rgba(255,255,255,0.06);
       border: 1px solid var(--border);
@@ -52,6 +56,7 @@
       gap: 6px;
       align-items: center;
     }
+
     main {
       display: grid;
       grid-template-columns: 5fr 2.2fr;
@@ -59,7 +64,11 @@
       padding: 0 24px 28px;
       align-items: start;
     }
-    @media (max-width: 1080px) { main { grid-template-columns: 1fr; } }
+
+    @media (max-width: 1080px) {
+      main { grid-template-columns: 1fr; }
+    }
+
     .panel {
       background: var(--card);
       border: 1px solid var(--border);
@@ -67,14 +76,34 @@
       padding: 14px 16px 16px;
       box-shadow: 0 12px 40px rgba(0,0,0,0.35);
     }
-    .panel.compact { max-width: 360px; padding: 12px 14px; }
+
+    .panel.compact {
+      max-width: 360px;
+      padding: 12px 14px;
+    }
+
     .panel h2 {
       margin: 0 0 12px;
       font-size: 16px;
       letter-spacing: 0.3px;
     }
-    .panel-head { display:flex; align-items:center; gap:12px; justify-content: space-between; flex-wrap: wrap; }
-    .view-switch { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+
+    .view-switch {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
     select {
       padding: 8px 12px;
       border-radius: 10px;
@@ -83,6 +112,7 @@
       color: var(--text);
       min-width: 160px;
     }
+
     .media-shell {
       position: relative;
       border: 1px solid var(--border);
@@ -92,25 +122,28 @@
       min-height: 430px;
       margin-top: 6px;
     }
+
     .view-pane {
       position: absolute;
       inset: 0;
       display: none;
       background: #060912;
     }
-    .view-pane.active { display: block; }
-    .view-pane img, .view-pane canvas {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
+
+    .view-pane.active {
       display: block;
     }
+
+    .view-pane img,
     .view-pane iframe {
       width: 100%;
       height: 100%;
-      border: 0;
       display: block;
+      border: 0;
+      object-fit: cover;
+      background: #060912;
     }
+
     .label {
       position: absolute;
       left: 12px;
@@ -124,20 +157,30 @@
       border: 1px solid var(--border);
       z-index: 2;
     }
+
     .control-card {
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 12px;
       background: rgba(255,255,255,0.03);
     }
-    .control-card.compact { padding: 10px; }
-    .control-wrapper { max-width: 330px; margin: 0 auto; }
+
+    .control-card.compact {
+      padding: 10px;
+    }
+
+    .control-wrapper {
+      max-width: 330px;
+      margin: 0 auto;
+    }
+
     .grid-pad {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 6px;
       margin-top: 4px;
     }
+
     button {
       border: 1px solid var(--border);
       background: rgba(255,255,255,0.05);
@@ -149,11 +192,13 @@
       transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
       outline: none;
     }
+
     button:hover { border-color: rgba(255,255,255,0.24); }
     button:active { background: rgba(255,255,255,0.08); }
     button:focus-visible { box-shadow: 0 0 0 2px rgba(92,240,255,0.35); }
     button.accent { border-color: rgba(92,240,255,0.5); background: rgba(92,240,255,0.08); }
     button.danger { border-color: rgba(255,107,107,0.5); background: rgba(255,107,107,0.08); }
+
     .status {
       margin-top: 10px;
       font-size: 13px;
@@ -163,27 +208,30 @@
       gap: 10px;
       flex-wrap: wrap;
     }
-    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; }
-    .dot.ok { background: var(--success); box-shadow: 0 0 12px rgba(125,213,111,0.5); }
-    .inline { display: inline-flex; gap: 6px; align-items: center; }
-    .note { color: var(--muted); font-size: 12px; }
-    .lidar-canvas { width: 100%; height: 100%; background: rgba(255,255,255,0.04); }
-    .radar-status, .radar-tip {
-      position: absolute;
-      left: 12px;
-      bottom: 10px;
-      padding: 6px 10px;
-      border-radius: 999px;
-      background: rgba(0,0,0,0.55);
-      color: var(--text);
-      font-size: 12px;
-      border: 1px solid var(--border);
-      backdrop-filter: blur(6px);
-      z-index: 2;
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+      display: inline-block;
+      flex: 0 0 auto;
     }
-    .radar-tip {
-      left: auto;
-      right: 12px;
+
+    .dot.ok {
+      background: var(--success);
+      box-shadow: 0 0 12px rgba(125,213,111,0.5);
+    }
+
+    .inline {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .note {
+      color: var(--muted);
+      font-size: 12px;
     }
   </style>
 </head>
@@ -193,7 +241,6 @@
       <h1>小车遥控面板</h1>
       <div class="pill">本页请直接从 http://127.0.0.1:8090/ 打开</div>
     </div>
-    
   </header>
 
   <main>
@@ -205,36 +252,33 @@
           <select id="viewSelect">
             <option value="rgb">RGB 视频</option>
             <option value="depth">距离检测</option>
-            <option value="radar">雷达</option>
             <option value="yolo">智能检测</option>
+            <option value="radar">雷达检测</option>
           </select>
         </div>
       </div>
+
       <div class="media-shell">
         <div class="view-pane" data-view="rgb">
           <span class="label">RGB 视频</span>
-          <img id="rgbStream" alt="" src="" />
+          <img id="rgbStream" alt="RGB 视频" src="" />
         </div>
         <div class="view-pane" data-view="depth">
           <span class="label">深度图</span>
-          <img id="depthStream" alt="" src="" />
-        </div>
-        <div class="view-pane" data-view="radar">
-          <span class="label">雷达点云</span>
-          <div id="radarCanvas" class="lidar-canvas"></div>
-          <div class="radar-status" id="radarStatus">雷达数据加载中...</div>
-          <div class="radar-tip">鼠标左键旋转 / 滚轮缩放</div>
+          <img id="depthStream" alt="深度图" src="" />
         </div>
         <div class="view-pane" data-view="yolo">
           <span class="label">智能检测</span>
           <iframe id="yoloFrame" title="智能检测" src="" allow="autoplay; fullscreen"></iframe>
         </div>
       </div>
+
       <div class="status" id="streamStatus">
         <span class="inline"><span class="dot" id="rgbDot"></span>RGB</span>
         <span class="inline"><span class="dot" id="depthDot"></span>深度</span>
         <span id="streamStatusText" class="note">等待加载...</span>
       </div>
+
       <div class="status" style="margin-top:6px; gap:10px; align-items:center;">
         <button class="accent" id="recordAll">录制全部 (RGB + 深度 + YOLO)</button>
         <span id="recordStatus" class="note">录制未开始</span>
@@ -257,373 +301,131 @@
             <button class="accent" id="btnBackward">↓ 后退</button>
             <div></div>
           </div>
+
           <button id="btnHealth" style="width:100%; margin-top:10px;">健康检查 /health</button>
-          <button id="btnAutoFrameDrive" style="width:100%; margin-top:6px;">自动框选驱动</button>
-          <div class="status" id="cmdStatus"><span class="dot" id="cmdDot"></span> 等待操作...</div>
+          <div class="status" id="cmdStatus"><span class="dot" id="cmdDot"></span><span id="cmdText">等待操作...</span></div>
         </div>
       </div>
     </section>
   </main>
 
   <script>
+
     const CONFIG = {
-      controlBase: '192.168.50.2:7792',              // 控制指令主机:端口；留空则用当前站点
-      recordBase: '',               // 录像接口主机:端口；留空则用当前站点
-      rgbStream: 'http://192.168.50.2:8080/stream?topic=/camera/rgb/image_raw',
-      depthStream: 'http://192.168.50.2:8080/stream?topic=/camera/depth/image_web',
-      yoloPage: 'http://127.0.0.1:8081/yolo',
-      recordAllRoute: '/record/all/start',
-      recordAllStopRoute: '/record/all/stop',
-      recordSavePath: '/records',
-      radarCloudTopic: 'cloud_data',
-      radarImuTopic: 'imu_data',
-      useNoCors: false,
+      controlBase: "",
+      recordBase: "",
+      rgbStream: "http://192.168.50.142:8080/stream?topic=/camera/rgb/image_raw",
+      depthStream: "http://192.168.50.142:8080/stream?topic=/camera/depth/image_colored",
+      yoloPage: "http://127.0.0.1:8081/yolo",
+      radarPage: "http://192.168.50.142:8010",
+      recordAllRoute: "/record/all/start",
+      recordAllStopRoute: "/record/all/stop"
     };
 
     const SPEED = 150;
-    const TURN_Z = 90;
-    const MAX_RADAR_POINTS = 12000;
+    const TURN_Z = 180;
 
     const state = { rgbLoaded: false, depthLoaded: false };
-    const radarState = {
-      cloud: [],
-      imu: [0, 0, 0, 1],
-    };
 
-    const rgbImg = document.getElementById('rgbStream');
-    const depthImg = document.getElementById('depthStream');
-    const yoloFrame = document.getElementById('yoloFrame');
-    const rgbDot = document.getElementById('rgbDot');
-    const depthDot = document.getElementById('depthDot');
-    const streamStatusText = document.getElementById('streamStatusText');
-    const cmdStatus = document.getElementById('cmdStatus');
-    const cmdDot = document.getElementById('cmdDot');
-    const recordStatus = document.getElementById('recordStatus');
-    const recordAllBtn = document.getElementById('recordAll');
-    const radarStatus = document.getElementById('radarStatus');
-    const radarContainer = document.getElementById('radarCanvas');
-    const viewSelect = document.getElementById('viewSelect');
-    const viewPanes = document.querySelectorAll('.view-pane');
+    const rgbImg = document.getElementById("rgbStream");
+    const depthImg = document.getElementById("depthStream");
+    const yoloFrame = document.getElementById("yoloFrame");
+    const rgbDot = document.getElementById("rgbDot");
+    const depthDot = document.getElementById("depthDot");
+    const streamStatusText = document.getElementById("streamStatusText");
+    const cmdDot = document.getElementById("cmdDot");
+    const cmdText = document.getElementById("cmdText");
+    const recordStatus = document.getElementById("recordStatus");
+    const recordAllBtn = document.getElementById("recordAll");
+    const viewSelect = document.getElementById("viewSelect");
+    const viewPanes = document.querySelectorAll(".view-pane");
 
-    let radarListenerStop = null;
-    let radarListening = false;
-    let radarRendererStarted = false;
     let yoloLoaded = false;
     let recordingAll = false;
 
     function setRecordAllState(on) {
       recordingAll = !!on;
-      if (recordAllBtn) {
-        recordAllBtn.textContent = on
-          ? '停止录制 (RGB + 深度 + YOLO)'
-          : '录制全部 (RGB + 深度 + YOLO)';
-      }
+      recordAllBtn.textContent = on
+        ? "停止录制 (RGB + 深度 + YOLO)"
+        : "录制全部 (RGB + 深度 + YOLO)";
     }
 
     function setDot(el, status) {
-      const colorMap = { ok: 'var(--success)', warn: 'var(--accent-2)', error: 'var(--danger)', idle: 'var(--muted)' };
+      const colorMap = {
+        ok: "var(--success)",
+        warn: "var(--accent-2)",
+        error: "var(--danger)",
+        idle: "var(--muted)"
+      };
       const color = colorMap[status] || colorMap.idle;
-      el.classList.toggle('ok', status === 'ok');
+      el.classList.toggle("ok", status === "ok");
       el.style.background = color;
-      if (status !== 'ok') el.style.boxShadow = 'none';
+      if (status !== "ok") el.style.boxShadow = "none";
     }
 
-    function updateStreamStatus(hasError = false, which = '') {
+    function setCmdStatus(message, status = "idle") {
+      const colorMap = {
+        ok: "var(--success)",
+        warn: "var(--accent-2)",
+        error: "var(--danger)",
+        idle: "var(--muted)"
+      };
+      cmdDot.classList.toggle("ok", status === "ok");
+      cmdDot.style.background = colorMap[status] || colorMap.idle;
+      if (status !== "ok") cmdDot.style.boxShadow = "none";
+      cmdText.textContent = message;
+    }
+
+    function updateStreamStatus(hasError = false, which = "") {
       const ready = state.rgbLoaded && state.depthLoaded;
-      setDot(rgbDot, state.rgbLoaded ? 'ok' : 'warn');
-      setDot(depthDot, state.depthLoaded ? 'ok' : 'warn');
+      setDot(rgbDot, state.rgbLoaded ? "ok" : "warn");
+      setDot(depthDot, state.depthLoaded ? "ok" : "warn");
+
       if (hasError) {
-        streamStatusText.textContent = which ? `${which.toUpperCase()} 加载失败，检查地址/网络` : '视频加载失败';
+        streamStatusText.textContent = which ? `${which.toUpperCase()} 加载失败，检查地址/网络` : "视频加载失败";
         return;
       }
-      if (ready) streamStatusText.textContent = '两路视频正常';
-      else if (state.rgbLoaded || state.depthLoaded) streamStatusText.textContent = '部分视频正常，等待另一条流...';
-      else streamStatusText.textContent = '视频加载中...';
+
+      if (ready) streamStatusText.textContent = "两路视频正常";
+      else if (state.rgbLoaded || state.depthLoaded) streamStatusText.textContent = "部分视频正常，等待另一条流...";
+      else streamStatusText.textContent = "视频加载中...";
     }
 
     function setStreamSources(cacheBust = true) {
       const rgbUrl = CONFIG.rgbStream.trim();
       const depthUrl = CONFIG.depthStream.trim();
-      const bumpRgb = cacheBust && rgbUrl ? `${rgbUrl.includes('?') ? '&' : '?'}_=${Date.now()}` : '';
-      const bumpDepth = cacheBust && depthUrl ? `${depthUrl.includes('?') ? '&' : '?'}_=${Date.now()}` : '';
-      rgbImg.src = rgbUrl ? `${rgbUrl}${bumpRgb}` : '';
-      depthImg.src = depthUrl ? `${depthUrl}${bumpDepth}` : '';
-      streamStatusText.textContent = '视频加载中...';
+      const bumpRgb = cacheBust && rgbUrl ? `${rgbUrl.includes("?") ? "&" : "?"}_=${Date.now()}` : "";
+      const bumpDepth = cacheBust && depthUrl ? `${depthUrl.includes("?") ? "&" : "?"}_=${Date.now()}` : "";
+      rgbImg.src = rgbUrl ? `${rgbUrl}${bumpRgb}` : "";
+      depthImg.src = depthUrl ? `${depthUrl}${bumpDepth}` : "";
+      streamStatusText.textContent = "视频加载中...";
     }
 
     function ensureYoloFrame(force = false) {
-      if (!yoloFrame) return;
       if (yoloLoaded && !force) return;
-      const url = (CONFIG.yoloPage || '').trim();
+      const url = (CONFIG.yoloPage || "").trim();
       if (!url) return;
-      const bump = `${url.includes('?') ? '&' : '?'}_=${Date.now()}`;
+      const bump = `${url.includes("?") ? "&" : "?"}_=${Date.now()}`;
       yoloFrame.src = `${url}${bump}`;
       yoloLoaded = true;
     }
 
-    rgbImg.onload = () => { state.rgbLoaded = true; updateStreamStatus(); };
-    depthImg.onload = () => { state.depthLoaded = true; updateStreamStatus(); };
-    rgbImg.onerror = () => { state.rgbLoaded = false; updateStreamStatus(true, 'rgb'); };
-    depthImg.onerror = () => { state.depthLoaded = false; updateStreamStatus(true, 'depth'); };
-
-    async function fetchLatest(topic) {
-      if (!topic) throw new Error('未配置 topic');
-      const url = `/mqtt/latest?topic=${encodeURIComponent(topic)}`;
-      const res = await fetch(url, {
-        method: 'GET',
-        cache: 'no-cache'
-      });
-
-      if (!res.ok) {
-        const txt = await res.text().catch(() => '');
-        throw new Error(`HTTP ${res.status}${txt ? ' - ' + txt : ''}`);
-      }
-
-      const json = await res.json();
-      return json?.data?.payload_json;
-    }
-
-    function colorByIntensity(i) {
-      const v = Math.max(0, Math.min(1, i));
-      const c1 = new THREE.Color(0x1f77ff);
-      const c2 = new THREE.Color(0x22e6c5);
-      const c3 = new THREE.Color(0x40ff80);
-      if (v < 0.5) return c1.clone().lerp(c2, v * 2);
-      return c2.clone().lerp(c3, (v - 0.5) * 2);
-    }
-
-    function ensureRadarRenderer() {
-      if (radarRendererStarted) return;
-      radarRendererStarted = true;
-
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x0b0f17);
-
-      const camera = new THREE.PerspectiveCamera(60, Math.max(1, radarContainer.clientWidth) / Math.max(1, radarContainer.clientHeight), 0.1, 500);
-      const renderer = new THREE.WebGLRenderer({ antialias: true });
-      renderer.setSize(Math.max(1, radarContainer.clientWidth), Math.max(1, radarContainer.clientHeight));
-      renderer.setPixelRatio(window.devicePixelRatio || 1);
-      radarContainer.appendChild(renderer.domElement);
-
-      const gridHelper = new THREE.GridHelper(20, 40, 0x444444, 0x222222);
-      gridHelper.material.opacity = 0.55;
-      gridHelper.material.transparent = true;
-      scene.add(gridHelper);
-      scene.add(new THREE.AxesHelper(1.5));
-
-      camera.position.set(4, 3, 4);
-      camera.lookAt(0, 0.8, 0);
-
-      const pointsGeom = new THREE.BufferGeometry();
-      const linesGeom = new THREE.BufferGeometry();
-      pointsGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_RADAR_POINTS * 3), 3));
-      pointsGeom.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX_RADAR_POINTS * 3), 3));
-      linesGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_RADAR_POINTS * 6), 3));
-      linesGeom.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX_RADAR_POINTS * 6), 3));
-
-      const pointsMat = new THREE.PointsMaterial({ size: 0.08, vertexColors: true, transparent: true, opacity: 0.95, sizeAttenuation: true });
-      const linesMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.45 });
-      const points = new THREE.Points(pointsGeom, pointsMat);
-      const lines = new THREE.LineSegments(linesGeom, linesMat);
-      scene.add(points);
-      scene.add(lines);
-
-      function rosToThree(x, y, z) {
-        return new THREE.Vector3(x, z, -y);
-      }
-
-      let theta = 0.9;
-      let phi = 1.0;
-      let radius = 8;
-      let target = new THREE.Vector3(0, 0.8, 0);
-      let dragging = false;
-      let lastX = 0;
-      let lastY = 0;
-      let framedOnce = false;
-
-      function updateCamera() {
-        const eps = 0.05;
-        phi = Math.max(eps, Math.min(Math.PI - eps, phi));
-        radius = Math.max(1.2, Math.min(80, radius));
-        const x = target.x + radius * Math.sin(phi) * Math.cos(theta);
-        const y = target.y + radius * Math.cos(phi);
-        const z = target.z + radius * Math.sin(phi) * Math.sin(theta);
-        camera.position.set(x, y, z);
-        camera.lookAt(target);
-      }
-      updateCamera();
-
-      renderer.domElement.addEventListener('mousedown', (e) => {
-        dragging = true;
-        lastX = e.clientX;
-        lastY = e.clientY;
-      });
-      window.addEventListener('mouseup', () => { dragging = false; });
-      window.addEventListener('mousemove', (e) => {
-        if (!dragging) return;
-        const dx = e.clientX - lastX;
-        const dy = e.clientY - lastY;
-        lastX = e.clientX;
-        lastY = e.clientY;
-        theta -= dx * 0.01;
-        phi -= dy * 0.01;
-        updateCamera();
-      });
-      renderer.domElement.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        radius *= (e.deltaY > 0 ? 1.08 : 0.92);
-        updateCamera();
-      }, { passive: false });
-
-      function autoFrame(validPoints) {
-        if (!validPoints.length) return;
-        let minX = Infinity, minY = Infinity, minZ = Infinity;
-        let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-        for (const v of validPoints) {
-          if (v.x < minX) minX = v.x;
-          if (v.y < minY) minY = v.y;
-          if (v.z < minZ) minZ = v.z;
-          if (v.x > maxX) maxX = v.x;
-          if (v.y > maxY) maxY = v.y;
-          if (v.z > maxZ) maxZ = v.z;
-        }
-        target = new THREE.Vector3((minX + maxX) / 2, Math.max(0.3, (minY + maxY) / 2), (minZ + maxZ) / 2);
-        const span = Math.max(2, maxX - minX, maxY - minY, maxZ - minZ);
-        radius = span * 1.6;
-        theta = 0.9;
-        phi = 1.0;
-        updateCamera();
-      }
-
-      function animate() {
-        requestAnimationFrame(animate);
-
-        const cloud = (radarState.cloud || []).filter((_, i) => i % 2 === 0).slice(0, MAX_RADAR_POINTS);
-        const imu = radarState.imu;
-        const q = Array.isArray(imu) && imu.length === 4 ? new THREE.Quaternion(imu[0], imu[1], imu[2], imu[3]) : null;
-
-        const pPos = pointsGeom.attributes.position.array;
-        const pCol = pointsGeom.attributes.color.array;
-        const lPos = linesGeom.attributes.position.array;
-        const lCol = linesGeom.attributes.color.array;
-        const valid = [];
-
-        for (let i = 0; i < cloud.length; i++) {
-          const item = cloud[i] || [];
-          const x = Number(item[0] ?? 0);
-          const y = Number(item[1] ?? 0);
-          const z = Number(item[2] ?? 0);
-          const intensity = Math.min(1, Math.max(0, Number(item[3] ?? 0) / 255));
-          const vec = rosToThree(x, y, z);
-          if (q) vec.applyQuaternion(q);
-          valid.push(vec.clone());
-
-          const col = colorByIntensity(intensity);
-
-          pPos[i * 3] = vec.x;
-          pPos[i * 3 + 1] = vec.y;
-          pPos[i * 3 + 2] = vec.z;
-          pCol[i * 3] = col.r;
-          pCol[i * 3 + 1] = col.g;
-          pCol[i * 3 + 2] = col.b;
-
-          lPos[i * 6] = vec.x;
-          lPos[i * 6 + 1] = 0;
-          lPos[i * 6 + 2] = vec.z;
-          lPos[i * 6 + 3] = vec.x;
-          lPos[i * 6 + 4] = vec.y;
-          lPos[i * 6 + 5] = vec.z;
-          lCol[i * 6] = col.r;
-          lCol[i * 6 + 1] = col.g;
-          lCol[i * 6 + 2] = col.b;
-          lCol[i * 6 + 3] = col.r;
-          lCol[i * 6 + 4] = col.g;
-          lCol[i * 6 + 5] = col.b;
-        }
-
-        pointsGeom.setDrawRange(0, cloud.length);
-        linesGeom.setDrawRange(0, cloud.length * 2);
-        pointsGeom.attributes.position.needsUpdate = true;
-        pointsGeom.attributes.color.needsUpdate = true;
-        linesGeom.attributes.position.needsUpdate = true;
-        linesGeom.attributes.color.needsUpdate = true;
-
-        if (!framedOnce && valid.length > 30) {
-          autoFrame(valid);
-          framedOnce = true;
-        }
-
-        renderer.render(scene, camera);
-      }
-      animate();
-
-      window.addEventListener('resize', () => {
-        const w = Math.max(1, radarContainer.clientWidth);
-        const h = Math.max(1, radarContainer.clientHeight);
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
-      });
-    }
-
-    async function start_listen() {
-      if (radarListening) return;
-      radarListening = true;
-      radarStatus.textContent = '雷达数据加载中...';
-      let stopped = false;
-      radarListenerStop = () => { stopped = true; };
-
-      while (!stopped) {
-        await new Promise(r => setTimeout(r, 300));
-
-        try {
-          const cloud = await fetchLatest(CONFIG.radarCloudTopic);
-          if (Array.isArray(cloud)) {
-            const limited = cloud.slice(0, MAX_RADAR_POINTS);
-            radarState.cloud = limited;
-            radarStatus.textContent = `雷达点数：${limited.length}`;
-          } else {
-            radarStatus.textContent = '点云返回格式不正确';
-          }
-        } catch (err) {
-          radarStatus.textContent = `未获取到点云数据：${err.message}`;
-        }
-
-        try {
-          const imu = await fetchLatest(CONFIG.radarImuTopic);
-          if (Array.isArray(imu)) radarState.imu = imu;
-          else if (imu && imu.quaternion && Array.isArray(imu.quaternion)) radarState.imu = imu.quaternion;
-        } catch (e) {
-          // imu 不存在也不影响点云显示
-        }
-      }
-
-      radarListening = false;
-      radarListenerStop = null;
-    }
-
-    function stop_listen() {
-      if (radarListenerStop) radarListenerStop();
-    }
-
     function switchView(view) {
-      viewPanes.forEach(pane => pane.classList.toggle('active', pane.dataset.view === view));
-      if (view === 'radar') {
-        ensureRadarRenderer();
-        start_listen();
-      } else {
-        stop_listen();
+      if (view === "radar") {
+        window.location.href = CONFIG.radarPage;
+        return;
       }
-      if (view === 'yolo') ensureYoloFrame();
+      viewPanes.forEach((pane) => {
+        pane.classList.toggle("active", pane.dataset.view === view);
+      });
+      if (view === "yolo") ensureYoloFrame();
     }
-
-    viewSelect.addEventListener('change', (e) => switchView(e.target.value));
 
     function normalizeBase(base, fallbackOrigin = window.location.origin) {
-      let v = (base || '').trim();
-      if (!v) return fallbackOrigin;
-      if (!/^https?:\/\//i.test(v)) v = `http://${v}`;
-      return v.replace(/\/+$/, '');
+      let value = (base || "").trim();
+      if (!value) return fallbackOrigin;
+      if (!/^https?:\/\//i.test(value)) value = `http://${value}`;
+      return value.replace(/\/+$/, "");
     }
 
     function getControlBase() {
@@ -634,139 +436,150 @@
       return normalizeBase(CONFIG.recordBase);
     }
 
-    async function send(route, payload, method = 'POST') {
+    async function send(route, payload, method = "POST") {
       const base = getControlBase();
       const url = `${base}${route}`;
-      cmdStatus.innerHTML = `<span class="dot" style="background:var(--accent-2)"></span> 发送 ${route}`;
+      setCmdStatus(`发送 ${route}`, "warn");
 
       try {
         const res = await fetch(url, {
           method,
-          headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
-          body: method === 'POST' ? JSON.stringify(payload || {}) : undefined,
-          mode: 'cors',
-          cache: 'no-store',
+          headers: method === "POST" ? { "Content-Type": "application/json" } : undefined,
+          body: method === "POST" ? JSON.stringify(payload || {}) : undefined,
+          mode: "cors",
+          cache: "no-store"
         });
-        const txt = await res.text().catch(() => '');
+
+        const txt = await res.text().catch(() => "");
         if (!res.ok) throw new Error(txt || res.statusText);
-        cmdDot.classList.add('ok');
-        cmdStatus.innerHTML = `<span class="dot ok"></span> ${route} 成功: ${txt || 'OK'}`;
+        setCmdStatus(`${route} 成功: ${txt || "OK"}`, "ok");
       } catch (err) {
-        cmdDot.classList.remove('ok');
-        cmdDot.style.background = 'var(--danger)';
-        cmdStatus.innerHTML = `<span class="dot" style="background:var(--danger)"></span> 失败 ${route}: ${err.message}`;
+        setCmdStatus(`失败 ${route}: ${err.message}`, "error");
       }
     }
 
     async function toggleRecordAll() {
       const wasOn = recordingAll;
       const route = wasOn ? CONFIG.recordAllStopRoute : CONFIG.recordAllRoute;
-      if (!route) {
-        recordStatus.textContent = '未配置总录制路由';
-        return;
-      }
+      recordStatus.textContent = wasOn ? "正在停止录制..." : "正在启动录制...";
 
-      recordStatus.textContent = wasOn ? '正在停止录制...' : '正在启动录制...';
       try {
         const base = getRecordBase();
         const url = `${base}${route}`;
         const res = await fetch(url, {
-          method: 'POST',
-          mode: 'cors',
-          cache: 'no-store',
+          method: "POST",
+          mode: "cors",
+          cache: "no-store"
         });
-        const txt = await res.text().catch(() => '');
+
+        const txt = await res.text().catch(() => "");
         let json = {};
         try { json = JSON.parse(txt); } catch (_) {}
         if (!res.ok) {
-          const errMsg = (json && json.error) ? json.error : (txt || res.statusText);
-          throw new Error(errMsg);
+          throw new Error(json.error || txt || res.statusText);
         }
-        const detail = Array.isArray(json?.results)
-          ? json.results.map(r => `${r.stream}:${r.ok ? 'OK' : '失败'}`).join(', ')
-          : '';
+
+        const detail = Array.isArray(json.results)
+          ? json.results.map((item) => `${item.stream}:${item.ok ? "OK" : "失败"}`).join(", ")
+          : "";
+
         setRecordAllState(!wasOn);
-        recordStatus.textContent = `${wasOn ? '录制已停止' : '录制开始成功'}${detail ? ' [' + detail + ']' : ''}`;
+        recordStatus.textContent = `${wasOn ? "录制已停止" : "录制开始成功"}${detail ? " [" + detail + "]" : ""}`;
       } catch (err) {
         recordStatus.textContent = `录制失败：${err.message}`;
       }
     }
 
     const payloads = {
-      forward: () => ({ x: SPEED, y: 0, z: 0, speed: SPEED, action: 'forward' }),
-      backward: () => ({ x: -SPEED, y: 0, z: 0, speed: -SPEED, action: 'backward' }),
-      stop: () => ({ x: 0, y: 0, z: 0, speed: 0, action: 'stop' }),
-      left: () => ({ x: SPEED, y: 0, z: TURN_Z, action: 'left' }),
-      right: () => ({ x: SPEED, y: 0, z: -TURN_Z, action: 'right' }),
+      forward: () => ({ x: SPEED, y: 0, z: 0, speed: SPEED, action: "forward" }),
+      backward: () => ({ x: -SPEED, y: 0, z: 0, speed: -SPEED, action: "backward" }),
+      stop: () => ({ x: 0, y: 0, z: 0, speed: 0, action: "stop" }),
+      left: () => ({ x: 0, y: 0, z: TURN_Z, speed: 0, action: "left" }),
+      right: () => ({ x: 0, y: 0, z: -TURN_Z, speed: 0, action: "right" })
     };
 
-    function computeFrameBox() {
-      const cloud = Array.isArray(radarState.cloud) ? radarState.cloud : [];
-      if (!cloud.length) return null;
-      let minX = Infinity, minY = Infinity, minZ = Infinity;
-      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-      for (const item of cloud) {
-        const x = Number(item[0] ?? 0);
-        const y = Number(item[1] ?? 0);
-        const z = Number(item[2] ?? 0);
-        if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z;
-        if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z;
-      }
-      const cx = (minX + maxX) / 2;
-      const cy = (minY + maxY) / 2;
-      const cz = (minZ + maxZ) / 2;
-      const span = Math.max(2, maxX - minX, maxY - minY, maxZ - minZ);
-      return { center: { x: cx, y: cy, z: cz }, span };
-    }
+    const pressedKeys = new Set();
+    let lastDriveSignature = "";
 
-    async function autoFrameDrive() {
-      const box = computeFrameBox();
-      if (!box) {
-        cmdStatus.innerHTML = '<span class=\"dot\" style=\"background:var(--danger)\"></span> 雷达无点云，无法自动驱动';
-        return;
+    function buildDrivePayload(linear, angular) {
+      if (linear === 0 && angular === 0) {
+        return payloads.stop();
       }
-      // 参照 autoFrame：用包围盒中心和跨度决定速度与转向
-      const { x: cx, y: cy } = box.center;
-      const span = box.span;
-      const distance = span * 1.6;
-      const yawRad = Math.atan2(cy, cx || 1e-6);
-      const yawDeg = yawRad * 180 / Math.PI;
-      const linear = Math.max(-SPEED, Math.min(SPEED, cx * 100)); // 粗略按米→速度缩放
-      const angular = Math.max(-TURN_Z, Math.min(TURN_Z, yawDeg));
-      const payload = {
+
+      let action = "drive";
+      if (linear > 0) action = "forward";
+      else if (linear < 0) action = "backward";
+
+      if (angular > 0) action = linear === 0 ? "left" : `${action}_left`;
+      else if (angular < 0) action = linear === 0 ? "right" : `${action}_right`;
+
+      return {
         x: linear,
         y: 0,
         z: angular,
         speed: linear,
-        action: 'auto_frame',
-        meta: { center: box.center, span, distance, yawDeg },
+        action
       };
-      send('/cmd', payload);
     }
 
-    if (recordAllBtn) recordAllBtn.onclick = () => toggleRecordAll();
-    document.getElementById('reloadStreams').onclick = () => setStreamSources(true);
+    function syncKeyboardDrive() {
+      let linear = 0;
+      let angular = 0;
 
-    document.getElementById('btnForward').onclick = () => send('/cmd', payloads.forward());
-    document.getElementById('btnBackward').onclick = () => send('/cmd', payloads.backward());
-    document.getElementById('btnStop').onclick = () => send('/cmd', payloads.stop());
-    document.getElementById('btnLeft').onclick = () => send('/cmd', payloads.left());
-    document.getElementById('btnRight').onclick = () => send('/cmd', payloads.right());
-    document.getElementById('btnHealth').onclick = () => send('/health', null, 'GET');
-    document.getElementById('btnAutoFrameDrive').onclick = () => autoFrameDrive();
+      if (pressedKeys.has("arrowup") && !pressedKeys.has("arrowdown")) {
+        linear = SPEED;
+      } else if (pressedKeys.has("arrowdown") && !pressedKeys.has("arrowup")) {
+        linear = -SPEED;
+      }
 
-    window.addEventListener('keydown', (e) => {
-      const key = e.key.toLowerCase();
-      if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)) e.preventDefault();
-      if (key === 'arrowup') document.getElementById('btnForward').click();
-      else if (key === 'arrowdown') document.getElementById('btnBackward').click();
-      else if (key === 'arrowleft') document.getElementById('btnLeft').click();
-      else if (key === 'arrowright') document.getElementById('btnRight').click();
-      else if (key === ' ') document.getElementById('btnStop').click();
+      if (pressedKeys.has("arrowleft") && !pressedKeys.has("arrowright")) {
+        angular = TURN_Z;
+      } else if (pressedKeys.has("arrowright") && !pressedKeys.has("arrowleft")) {
+        angular = -TURN_Z;
+      }
+
+      const payload = buildDrivePayload(linear, angular);
+      const signature = JSON.stringify(payload);
+      if (signature === lastDriveSignature) return;
+
+      lastDriveSignature = signature;
+      send("/cmd", payload);
+    }
+
+    rgbImg.onload = () => { state.rgbLoaded = true; updateStreamStatus(); };
+    depthImg.onload = () => { state.depthLoaded = true; updateStreamStatus(); };
+    rgbImg.onerror = () => { state.rgbLoaded = false; updateStreamStatus(true, "rgb"); };
+    depthImg.onerror = () => { state.depthLoaded = false; updateStreamStatus(true, "depth"); };
+
+    recordAllBtn.onclick = () => toggleRecordAll();
+    document.getElementById("reloadStreams").onclick = () => setStreamSources(true);
+    document.getElementById("btnForward").onclick = () => send("/cmd", payloads.forward());
+    document.getElementById("btnBackward").onclick = () => send("/cmd", payloads.backward());
+    document.getElementById("btnStop").onclick = () => send("/cmd", payloads.stop());
+    document.getElementById("btnLeft").onclick = () => send("/cmd", payloads.left());
+    document.getElementById("btnRight").onclick = () => send("/cmd", payloads.right());
+    document.getElementById("btnHealth").onclick = () => send("/health", null, "GET");
+    viewSelect.onchange = (event) => switchView(event.target.value);
+
+    window.addEventListener("keydown", (event) => {
+      const key = event.key.toLowerCase();
+      if (!["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) return;
+      event.preventDefault();
+      if (pressedKeys.has(key)) return;
+      pressedKeys.add(key);
+      syncKeyboardDrive();
+    });
+
+    window.addEventListener("keyup", (event) => {
+      const key = event.key.toLowerCase();
+      if (!["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) return;
+      event.preventDefault();
+      pressedKeys.delete(key);
+      syncKeyboardDrive();
     });
 
     setRecordAllState(false);
-
+    setCmdStatus("等待操作...");
     setStreamSources(true);
     switchView(viewSelect.value);
   </script>
